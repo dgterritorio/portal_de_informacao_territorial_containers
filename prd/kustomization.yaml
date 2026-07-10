@@ -1,0 +1,72 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: point
+
+resources:
+  # Namespace
+  - namespace.yaml
+  
+  # Base resources
+  - base/secrets/secrets.yaml
+  - base/configmaps/postgres-init.yaml
+  - base/configmaps/env-config.yaml
+  - base/configmaps/app-configs.yaml
+  - base/storage/persistent-volumes.yaml
+  
+  # Databases (PostgreSQL runs on metal at 192.168.2.39 — see scripts/setup-postgres-metal.sh)
+  - database/redis/deployment.yaml
+  - database/redis/service.yaml
+  
+  # Authentication
+  - auth/keycloak/deployment.yaml
+  - auth/keycloak/service.yaml
+  
+  # Monitoring
+  - monitoring/prometheus/configmap.yaml
+  - monitoring/prometheus/rbac.yaml
+  - monitoring/prometheus/deployment.yaml
+  - monitoring/prometheus/service.yaml
+  - monitoring/loki/configmap.yaml
+  - monitoring/loki/deployment.yaml
+  - monitoring/loki/service.yaml
+  - monitoring/promtail/configmap.yaml
+  - monitoring/promtail/daemonset.yaml
+  - monitoring/promtail/rbac.yaml
+  - monitoring/alloy/configmap.yaml
+  - monitoring/alloy/daemonset.yaml
+  - monitoring/alloy/rbac.yaml
+  - monitoring/alloy/service.yaml
+  - monitoring/grafana/configmap.yaml
+  - monitoring/grafana/dashboards-configmap.yaml
+  - monitoring/grafana/dashboard-logs-cm.yaml
+  - monitoring/grafana/deployment.yaml
+  - monitoring/grafana/service.yaml
+  - monitoring/umami/deployment.yaml
+  - monitoring/umami/service.yaml
+  
+  # Applications
+  - apps/point-integration-service/deployment.yaml
+  - apps/point-integration-service/service.yaml
+  - apps/point-web/deployment.yaml
+  - apps/point-web/service.yaml
+  - apps/point-backoffice/deployment.yaml
+  - apps/point-backoffice/service.yaml
+  - apps/point-intelligence/crawler-config-configmap.yaml
+  - apps/point-intelligence/deployment.yaml
+  - apps/point-intelligence/service.yaml
+
+
+  # Nginx Reverse Proxy
+  - ingress/nginx-configmap.yaml
+  - ingress/nginx-deployment.yaml
+  - ingress/nginx-service.yaml
+
+  # Ingress (optional - comment out if using NodePort)
+  - ingress/ingress.yaml
+
+# PRD: PostgreSQL runs on metal (192.168.2.39) with pgvector extension.
+# All DB connections point to 192.168.2.39 instead of k8s service names.
+# Keycloak uses 'start' mode (production) instead of 'start-dev'.
+# No HTTP Basic Auth on Nginx — public production site.
+

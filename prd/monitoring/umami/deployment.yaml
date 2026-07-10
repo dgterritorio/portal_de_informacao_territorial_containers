@@ -1,0 +1,82 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: umami
+  namespace: point
+  labels:
+    app: umami
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: umami
+  template:
+    metadata:
+      labels:
+        app: umami
+    spec:
+      imagePullSecrets:
+      - name: ghcr-secret
+      initContainers:
+      - name: create-umami-db
+        image: postgres:16-alpine
+        env:
+        - name: PGPASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: point-secrets
+              key: postgres-password
+        command:
+        - sh
+        - -c
+        - |
+          psql -h 192.168.2.39 -U postgres -tc \
+            "SELECT 1 FROM pg_database WHERE datname = 'umami'" | grep -q 1 \
+            || psql -h 192.168.2.39 -U postgres -c 'CREATE DATABASE umami'
+      containers:
+      - name: umami
+        image: ghcr.io/integramindpt/point/point-umami:v3.0.3
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 3000
+          name: http
+        env:
+        - name: POSTGRES_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: point-secrets
+              key: postgres-password
+        - name: DATABASE_URL
+          valueFrom:
+            secretKeyRef:
+              name: point-secrets
+              key: umami-database-url
+        - name: APP_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: point-secrets
+              key: umami-app-secret
+        livenessProbe:
+          httpGet:
+            path: /umami/api/heartbeat
+            port: 3000
+          initialDelaySeconds: 30
+          periodSeconds: 30
+          timeoutSeconds: 10
+          failureThreshold: 5
+        readinessProbe:
+          httpGet:
+            path: /umami/api/heartbeat
+            port: 3000
+          initialDelaySeconds: 20
+          periodSeconds: 15
+          timeoutSeconds: 10
+          failureThreshold: 5
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "100m"
+          limits:
+            memory: "512Mi"
+            cpu: "200m"
+

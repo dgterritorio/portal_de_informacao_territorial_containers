@@ -1,0 +1,75 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: point-intelligence-db
+  namespace: point
+  labels:
+    app: point-intelligence-db
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: point-intelligence-db
+  template:
+    metadata:
+      labels:
+        app: point-intelligence-db
+    spec:
+      containers:
+      - name: point-intelligence-db
+        image: pgvector/pgvector:pg16
+        ports:
+        - containerPort: 5432
+          name: postgres
+        env:
+        - name: POSTGRES_USER
+          value: indexer
+        - name: POSTGRES_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: point-secrets
+              key: crawler-postgres-password
+        - name: POSTGRES_DB
+          value: siteindex
+        - name: PGDATA
+          value: /var/lib/postgresql/data/pgdata
+        volumeMounts:
+        - name: crawler-pgdata
+          mountPath: /var/lib/postgresql/data
+        - name: init-scripts
+          mountPath: /docker-entrypoint-initdb.d
+        livenessProbe:
+          exec:
+            command:
+            - pg_isready
+            - -U
+            - indexer
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 5
+        readinessProbe:
+          exec:
+            command:
+            - pg_isready
+            - -U
+            - indexer
+          initialDelaySeconds: 10
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 5
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "200m"
+          limits:
+            memory: "1Gi"
+            cpu: "500m"
+      volumes:
+      - name: crawler-pgdata
+        persistentVolumeClaim:
+          claimName: crawler-pgdata
+      - name: init-scripts
+        configMap:
+          name: crawler-db-init-scripts
+

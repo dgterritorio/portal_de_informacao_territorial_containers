@@ -1,0 +1,37 @@
+---
+# =============================================================================
+# Nginx Service Configuration — ClusterIP (Traefik Ingress)
+# =============================================================================
+#
+# In PRD, Traefik (k3s built-in ingress controller) listens on host ports
+# 80/443 and routes traffic to this Nginx service via the Kubernetes
+# Ingress resource (ingress.yaml).
+#
+# Traffic flow:
+#   Internet → Traefik (ports 80/443) → Ingress → Nginx (ClusterIP) → backends
+#
+# No NodePort or external-ip is needed — Traefik handles external access.
+# =============================================================================
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: nginx
+  namespace: point
+  labels:
+    app: nginx
+spec:
+  type: ClusterIP
+  ports:
+    - port: 80
+      targetPort: 80
+      protocol: TCP
+      name: http
+    - port: 443
+      targetPort: 443
+      protocol: TCP
+      name: https
+  selector:
+    app: nginx
+

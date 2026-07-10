@@ -1,0 +1,35 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: env-config
+  namespace: point
+data:
+  # Browser-facing URLs (NEXT_PUBLIC_* variables)
+  # These are used by the frontend applications and need to be accessible from the user's browser
+
+  # PoInT uses PATH-BASED ROUTING through a single domain:
+  # - pointdev.work/              → Point Web (public portal)
+  # - pointdev.work/backoffice    → Point Backoffice (admin)
+  # - pointdev.work/api           → Integration Service (REST API)
+  # - pointdev.work/auth          → Keycloak (authentication)
+  # - pointdev.work/grafana       → Grafana (monitoring)
+  # - pointdev.work/prometheus    → Prometheus (metrics)
+
+  # API Base URL - accessible from browser (includes /api path)
+  API_BASE_URL: "https://pointdev.work/api"
+
+  # Keycloak URL - accessible from browser (includes /auth path)
+  KEYCLOAK_URL: "https://pointdev.work/auth"
+
+  # Base domain
+  DOMAIN: "pointdev.work"
+
+  # Protocol (https for local development)
+  PROTOCOL: "https"
+
+  # For production deployment, change to your actual domain:
+  # Example for domain "yourdomain.com":
+  # API_BASE_URL: "https://yourdomain.com/api"
+  # KEYCLOAK_URL: "https://yourdomain.com/auth"
+  # DOMAIN: "yourdomain.com"
+  # PROTOCOL: "https"

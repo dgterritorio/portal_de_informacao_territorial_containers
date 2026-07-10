@@ -1,0 +1,167 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: point-integration-service
+  namespace: point
+  labels:
+    app: point-integration-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: point-integration-service
+  template:
+    metadata:
+      labels:
+        app: point-integration-service
+    spec:
+      imagePullSecrets:
+      - name: ghcr-secret
+      # Wait for PostgreSQL and Redis to be ready before starting the service
+      initContainers:
+      - name: wait-for-postgres
+        image: postgres:16-alpine
+        command:
+        - sh
+        - -c
+        - |
+          echo "Waiting for PostgreSQL to be ready..."
+          until pg_isready -h postgres -p 5432 -U postgres; do
+            echo "PostgreSQL is unavailable - sleeping"
+            sleep 2
+          done
+          echo "PostgreSQL is up"
+      - name: wait-for-redis
+        image: redis:7-alpine
+        command:
+        - sh
+        - -c
+        - |
+          echo "Waiting for Redis to be ready..."
+          until redis-cli -h redis ping; do
+            echo "Redis is unavailable - sleeping"
+            sleep 2
+          done
+          echo "Redis is up - starting point-integration-service"
+      containers:
+      - name: point-integration-service
+        image: ghcr.io/integramindpt/point/point-integration-service:1.0.10
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 8081
+          name: http
+        env:
+        - name: SPRING_PROFILES_ACTIVE
+          value: docker
+        - name: SPRING_DATASOURCE_URL
+          value: jdbc:postgresql://postgres:5432/point
+        - name: SPRING_DATASOURCE_USERNAME
+          value: postgres
+        - name: SPRING_DATASOURCE_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: point-secrets
+              key: postgres-password
+        - name: SPRING_JPA_HIBERNATE_DDL_AUTO
+          value: update
+        - name: SPRING_DATA_REDIS_HOST
+          value: redis
+        - name: SPRING_DATA_REDIS_PORT
+          value: "6379"
+        - name: SPRING_CACHE_TYPE
+          value: redis
+        - name: SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI
+          value: https://pointdev.work/auth/realms/point-backoffice
+        - name: SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI
+          value: http://keycloak:8080/auth/realms/point-backoffice/protocol/openid-connect/certs
+        - name: CORS_ALLOWED_ORIGINS
+          value: https://pointdev.work
+        - name: KEYCLOAK_AUTH_SERVER_URL
+          value: https://pointdev.work/auth
+        - name: KEYCLOAK_INTERNAL_URL
+          value: http://keycloak:8080/auth
+        - name: KEYCLOAK_REALM
+          value: point-backoffice
+        - name: KEYCLOAK_RESOURCE
+          value: point-backoffice
+        - name: KEYCLOAK_ADMIN_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: point-secrets
+              key: keycloak-admin-password
+        # remove this duplication on the next version upgrade
+        - name: KEYCLOAK_ADMIN_SERVER_URL
+          value: http://keycloak:8080/auth
+        # Drupal CMS Configuration
+        - name: DRUPAL_API_URL
+          value: http://drupal/jsonapi
+        - name: DRUPAL_AUTH_USERNAME
+          value: admin
+        - name: DRUPAL_AUTH_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: point-secrets
+              key: drupal-admin-password
+        # Crawler Service Configuration (for /api/intelligence public proxy)
+        - name: INTELLIGENCE_API_BASE_URL
+          value: http://point-intelligence:8000
+        - name: INTELLIGENCE_INTERNAL_KEY
+          valueFrom:
+            secretKeyRef:
+              name: point-secrets
+              key: crawler-internal-key
+        - name: RNDG_TEST_ALERTS_ENABLED
+          value: "True"
+        - name: DGT_HOME_URL
+          value: "https://www.dgterritorio.gov.pt/Contactos"
+        - name: DGT_MENU_BASE_URL
+          value: "https://www.dgterritorio.gov.pt"
+        - name: FRONTEND_BASE_URL
+          value: "https://pointdev.work"
+        - name: TRANSLATION_PROVIDER
+          value: "deepl"
+        - name: DEEPL_API_URL
+          value: "https://api.deepl.com"
+        - name: DEEPL_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: point-secrets
+              key: deepl-api-key
+        - name: LOGGING_LEVEL_JDK_INTERNAL_NET_HTTP
+          value: "DEBUG"
+        - name: INTELLIGT_API_USERNAME
+          valueFrom:
+            secretKeyRef:
+              name: point-secrets
+              key: intelligt-api-username
+        - name: INTELLIGT_API_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: point-secrets
+              key: intelligt-api-password
+        - name: OOTU_BASE_URL
+          value: "https://ootu.dgterritorio.gov.pt"
+        livenessProbe:
+          httpGet:
+            path: /actuator/health
+            port: 8081
+          initialDelaySeconds: 60
+          periodSeconds: 30
+          timeoutSeconds: 10
+          failureThreshold: 5
+        readinessProbe:
+          httpGet:
+            path: /actuator/health
+            port: 8081
+          initialDelaySeconds: 40
+          periodSeconds: 30
+          timeoutSeconds: 10
+          failureThreshold: 5
+        resources:
+          requests:
+            memory: "512Mi"
+            cpu: "250m"
+          limits:
+            memory: "2Gi"
+            cpu: "2000m"  # up to 2 cores burst; heaviest steady-state service
+

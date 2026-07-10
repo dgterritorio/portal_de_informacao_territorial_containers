@@ -1,0 +1,28 @@
+# Ignore OS-specific files
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+*.log
+
+# Ignore IDE and editor files
+.idea/
+.vscode/
+*.sublime-project
+*.sublime-workspace
+*.swp
+*.swo
+.project
+.metadata
+.buildpath
+.settings/
+
+# Ignore sensitive files
+.env
+.env.local
+.env.*.local
+/trash/
+/lib/
+/temp/
+/.idea/
+/prd/base/secrets/secrets.yaml

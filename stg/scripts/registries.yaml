@@ -1,0 +1,8 @@
+mirrors:
+  "prepoint.dgterritorio.gov.pt":
+    endpoint:
+      - "https://prepoint.dgterritorio.gov.pt"
+configs:
+  prepoint.dgterritorio.gov.pt:
+    tls:
+      ca_file: "/etc/ssl/prepoint/cert_prepoint.pem"

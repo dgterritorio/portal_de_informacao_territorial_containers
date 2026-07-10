@@ -1,0 +1,144 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: alloy-config
+  namespace: point
+data:
+  config.alloy: |
+    // =============================================================================
+    // Grafana Alloy Configuration for Log Processing
+    // =============================================================================
+    // This configuration scrapes logs from Keycloak and point-integration-service
+    // and sends them to Loki with processing and enrichment
+    // =============================================================================
+
+    // Loki client configuration
+    loki.write "default" {
+      endpoint {
+        url = "http://loki:3100/loki/api/v1/push"
+      }
+    }
+
+    // Kubernetes service discovery for pods
+    discovery.kubernetes "pods" {
+      role = "pod"
+      namespaces {
+        names = ["point"]
+      }
+    }
+
+    // Relabel rules to filter and enrich pod metadata
+    discovery.relabel "pods" {
+      targets = discovery.kubernetes.pods.targets
+
+      // Keep only keycloak and point-integration-service pods
+      rule {
+        source_labels = ["__meta_kubernetes_pod_label_app"]
+        regex         = "(keycloak|point-integration-service)"
+        action        = "keep"
+      }
+
+      // Set the log path
+      rule {
+        source_labels = ["__meta_kubernetes_pod_uid", "__meta_kubernetes_pod_container_name"]
+        separator     = "/"
+        target_label  = "__path__"
+        replacement   = "/var/log/pods/*$1/$2/*.log"
+      }
+
+      // Add pod name label
+      rule {
+        source_labels = ["__meta_kubernetes_pod_name"]
+        target_label  = "pod"
+      }
+
+      // Add namespace label
+      rule {
+        source_labels = ["__meta_kubernetes_namespace"]
+        target_label  = "namespace"
+      }
+
+      // Add container name label
+      rule {
+        source_labels = ["__meta_kubernetes_pod_container_name"]
+        target_label  = "container"
+      }
+
+      // Add app label
+      rule {
+        source_labels = ["__meta_kubernetes_pod_label_app"]
+        target_label  = "app"
+      }
+
+      // Add node name label
+      rule {
+        source_labels = ["__meta_kubernetes_pod_node_name"]
+        target_label  = "node"
+      }
+    }
+
+    // Log source for all pods
+    loki.source.kubernetes "pods" {
+      targets    = discovery.relabel.pods.output
+      forward_to = [loki.process.logs.receiver]
+    }
+
+    // Process logs with routing based on app
+    loki.process "logs" {
+      forward_to = [loki.write.default.receiver]
+
+      // Route Keycloak logs
+      stage.match {
+        selector = "{app=\"keycloak\"}"
+
+        // Extract log level from Keycloak logs
+        stage.regex {
+          expression = "^(?P<timestamp>\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2},\\d{3}) (?P<level>\\w+)\\s+\\[(?P<thread>[^\\]]+)\\] \\((?P<logger>[^)]+)\\) (?P<message>.*)"
+        }
+
+        // Add extracted fields as labels
+        stage.labels {
+          values = {
+            level  = "",
+            logger = "",
+          }
+        }
+
+        // Add timestamp
+        stage.timestamp {
+          source = "timestamp"
+          format = "2006-01-02 15:04:05,000"
+        }
+      }
+
+      // Route point-integration-service logs (Spring Boot format)
+      stage.match {
+        selector = "{app=\"point-integration-service\"}"
+
+        // Extract log level and other fields from Spring Boot logs
+        stage.regex {
+          expression = "^(?P<timestamp>\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d+Z?)\\s+(?P<level>\\w+)\\s+(?P<pid>\\d+)\\s+---\\s+\\[\\s*(?P<thread>[^\\]]+)\\]\\s+(?P<logger>\\S+)\\s*:\\s+(?P<message>.*)"
+        }
+
+        // Add extracted fields as labels
+        stage.labels {
+          values = {
+            level  = "",
+            logger = "",
+          }
+        }
+
+        // Add timestamp
+        stage.timestamp {
+          source = "timestamp"
+          format = "RFC3339"
+        }
+      }
+
+      // Drop debug logs to reduce volume (optional - comment out if you want all logs)
+      stage.match {
+        selector = "{level=\"DEBUG\"}"
+        action   = "drop"
+      }
+    }
+

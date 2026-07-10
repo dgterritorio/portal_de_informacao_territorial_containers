@@ -1,0 +1,70 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: crawler-exclusion-config
+  namespace: point
+data:
+  crawler_config.yaml: |
+    # ─────────────────────────────────────────────────────────────────────────────
+    # Crawler exclusion configuration
+    # ─────────────────────────────────────────────────────────────────────────────
+    #
+    # exclude_urls
+    #   List of Python regex patterns (re syntax, case-insensitive).
+    #   Matched against the full URL (scheme + host + path + query string).
+    #   Links whose URL matches ANY pattern are never followed or stored.
+    #
+    # exclude_terms
+    #   List of Python regex patterns (re syntax, case-insensitive).
+    #   Matched against a page's extracted plain text.
+    #   Pages whose content matches ANY pattern are discarded and never stored.
+    # ─────────────────────────────────────────────────────────────────────────────
+
+    exclude_urls:
+      # ── Binary / downloadable files ─────────────────────────────────────────
+      - "\\.pdf$"
+      - "\\.zip$"
+      - "\\.tar(\\.gz)?$"
+      - "\\.docx?$"
+      - "\\.xlsx?$"
+      - "\\.pptx?$"
+      - "\\.ods$"
+      - "\\.(jpe?g|png|gif|svg|ico|webp|bmp|tiff?)$"
+      - "\\.(mp4|webm|avi|mov|mp3|wav|ogg)$"
+
+      # ── Authentication / session pages ───────────────────────────────────────
+      - "/login"
+      - "/logout"
+      - "/signin"
+      - "/signout"
+      - "/register"
+      - "/password-reset"
+
+      # ── Administrative / back-office areas ──────────────────────────────────
+      - "/admin/"
+      - "/wp-admin/"
+      - "/wp-login\\.php"
+      - "srv/search"
+
+      # ── Feeds, print views, and API noise ───────────────────────────────────
+      - "[?&]print="
+      - "/feed$"
+      - "/feed/"
+      - "/rss(\\.xml)?$"
+      - "/sitemap.*\\.xml$"
+      - "/robots\\.txt$"
+      # OGC format-negotiation parameter (?f=json, ?f=jsonld, ?f=geojson, etc.)
+      - "[?&]f=(json|jsonld|geojson|xml|html\\+json)($|&)"
+      # OGC Web Services (CSW, WFS, WCS, WMTS) — matched by service= query param
+      - "[?&]service=(CSW|WFS|WCS|WMTS)($|&)"
+      # OGC API collections — machine-readable feature/item endpoints
+      - "ogcapi\\.dgterritorio\\.gov\\.pt/collections/"
+      # PCGT Drupal internal node paths (e.g. /node/15592)
+      - "pcgt\\.dgterritorio\\.gov\\.pt/node/"
+
+    exclude_terms:
+      - "cookie\\s+policy"
+      - "lorem ipsum"
+      - "esta página está em construção"
+      - "xml"
+

@@ -1,0 +1,111 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: grafana
+  namespace: point
+  labels:
+    app: grafana
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: grafana
+  template:
+    metadata:
+      labels:
+        app: grafana
+    spec:
+      containers:
+      - name: grafana
+        image: grafana/grafana:10.2.2
+        ports:
+        - containerPort: 3000
+          name: http
+        env:
+        - name: GF_SECURITY_ADMIN_USER
+          value: admin
+        - name: GF_SECURITY_ADMIN_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: point-secrets
+              key: grafana-admin-password
+        - name: GF_USERS_ALLOW_SIGN_UP
+          value: "false"
+        - name: GF_SERVER_ROOT_URL
+          value: https://pointdev.work/grafana
+        - name: GF_SERVER_SERVE_FROM_SUB_PATH
+          value: "true"
+        - name: GF_SECURITY_ALLOW_EMBEDDING
+          value: "true"
+        volumeMounts:
+        - name: data
+          mountPath: /var/lib/grafana
+        # Provisioning: Datasources
+        - name: provisioning-datasources
+          mountPath: /etc/grafana/provisioning/datasources
+        # Provisioning: Dashboards provider config
+        - name: provisioning-dashboards
+          mountPath: /etc/grafana/provisioning/dashboards
+        # Dashboards: JSON files
+        - name: dashboard-overview
+          mountPath: /var/lib/grafana/dashboards/overview.json
+          subPath: overview.json
+        - name: dashboard-logs
+          mountPath: /var/lib/grafana/dashboards/logs-monitoring.json
+          subPath: logs-monitoring.json
+        - name: dashboard-jvm
+          mountPath: /var/lib/grafana/dashboards/jvm-metrics.json
+          subPath: jvm-metrics.json
+        - name: dashboard-http-api
+          mountPath: /var/lib/grafana/dashboards/http-api.json
+          subPath: http-api.json
+        - name: dashboard-db-pool
+          mountPath: /var/lib/grafana/dashboards/db-pool.json
+          subPath: db-pool.json
+        - name: dashboard-health
+          mountPath: /var/lib/grafana/dashboards/service-health.json
+          subPath: service-health.json
+        - name: dashboard-logs-analytics
+          mountPath: /var/lib/grafana/dashboards/logs-analytics.json
+          subPath: logs-analytics.json
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "100m"
+          limits:
+            memory: "1Gi"
+            cpu: "200m"
+      volumes:
+      - name: data
+        persistentVolumeClaim:
+          claimName: grafana-data
+      # Provisioning ConfigMaps
+      - name: provisioning-datasources
+        configMap:
+          name: grafana-provisioning-datasources
+      - name: provisioning-dashboards
+        configMap:
+          name: grafana-provisioning-dashboards
+      # Dashboard ConfigMaps
+      - name: dashboard-overview
+        configMap:
+          name: grafana-dashboard-overview
+      - name: dashboard-logs
+        configMap:
+          name: grafana-dashboard-logs
+      - name: dashboard-jvm
+        configMap:
+          name: grafana-dashboard-jvm
+      - name: dashboard-http-api
+        configMap:
+          name: grafana-dashboard-http-api
+      - name: dashboard-db-pool
+        configMap:
+          name: grafana-dashboard-db-pool
+      - name: dashboard-health
+        configMap:
+          name: grafana-dashboard-health
+      - name: dashboard-logs-analytics
+        configMap:
+          name: grafana-dashboard-logs-analytics
+

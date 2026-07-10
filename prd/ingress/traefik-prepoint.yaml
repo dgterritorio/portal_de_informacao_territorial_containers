@@ -1,0 +1,20 @@
+apiVersion: helm.cattle.io/v1
+kind: HelmChartConfig
+metadata:
+  name: traefik
+  namespace: kube-system
+spec:
+  valuesContent: |-
+    additionalArguments:
+      - "--serversTransport.insecureSkipVerify=true"
+    serversTransport:
+      insecureSkipVerify: true
+    # Preserve real client source IP (prevents Kubernetes SNAT)
+    service:
+      spec:
+        externalTrafficPolicy: Local
+    # Trust X-Forwarded-* headers on the websecure entrypoint
+    ports:
+      websecure:
+        forwardedHeaders:
+          insecure: true

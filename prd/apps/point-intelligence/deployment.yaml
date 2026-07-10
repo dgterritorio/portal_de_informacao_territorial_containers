@@ -1,0 +1,118 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: point-intelligence
+  namespace: point
+  labels:
+    app: point-intelligence
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: point-intelligence
+  template:
+    metadata:
+      labels:
+        app: point-intelligence
+    spec:
+      imagePullSecrets:
+      - name: ghcr-secret
+      initContainers:
+      - name: wait-for-crawler-db
+        image: pgvector/pgvector:pg16
+        command:
+        - sh
+        - -c
+        - |
+          echo "Waiting for PostgreSQL on metal (192.168.2.39) to be ready..."
+          until pg_isready -h 192.168.2.39 -p 5432 -U indexer; do
+            echo "PostgreSQL on metal (192.168.2.39) is unavailable - sleeping"
+            sleep 2
+          done
+          echo "PostgreSQL on metal (192.168.2.39) is up"
+      containers:
+      - name: point-intelligence
+        image: ghcr.io/integramindpt/point/point-intelligence:1.0.1
+        imagePullPolicy: Always
+        # Override the default CMD to URL-encode the DB password before constructing
+        # the DSN. Special characters (%, @, #, etc.) in the password break
+        # PostgreSQL URI parsing unless they are percent-encoded.
+        command:
+        - /bin/sh
+        - -c
+        - |
+          export DB_DSN="postgresql://indexer:$(python3 -c "import urllib.parse,os;print(urllib.parse.quote(os.environ['INTELLIGENCE_DB_PASSWORD'],safe=''))")@192.168.2.39:5432/siteindex"
+          exec uvicorn service:app --host 0.0.0.0 --port 8000
+        ports:
+        - containerPort: 8000
+          name: http
+        env:
+        - name: INTELLIGENCE_DB_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: point-secrets
+              key: crawler-postgres-password
+        - name: START_URL
+          value: https://point.dgterritorio.gov.pt
+        - name: ALLOWED_DOMAIN
+          value: dgterritorio.gov.pt
+        - name: FOLLOW_EXTERNAL
+          value: "False"
+        - name: EXTERNAL_MAX_DEPTH
+          value: "1"
+        - name: CRAWL_LOG_LEVEL
+          value: INFO
+        - name: INTELLIGENCE_INTERNAL_KEY
+          valueFrom:
+            secretKeyRef:
+              name: point-secrets
+              key: crawler-internal-key
+        - name: INTELLIGENCE_CONFIG_FILE
+          value: /app/config/crawler_config.yaml
+        - name: LLM_PROVIDER
+          value: "mistral"
+        - name: LLM_BASE_URL
+          value: "https://api.mistral.ai/v1"
+        - name: LLM_MODEL
+          value: "mistral-small-latest"
+        - name: LLM_MAX_TOKENS
+          value: "1024"
+        - name: LLM_TEMPERATURE
+          value: "0.1"
+        - name: LLM_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: point-secrets
+              key: llm-api-key
+        volumeMounts:
+        - name: crawler-exclusion-config
+          mountPath: /app/config
+          readOnly: true
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8000
+          initialDelaySeconds: 30
+          periodSeconds: 30
+          timeoutSeconds: 10
+          failureThreshold: 5
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8000
+          initialDelaySeconds: 20
+          periodSeconds: 30
+          timeoutSeconds: 10
+          failureThreshold: 5
+        resources:
+          requests:
+            memory: "512Mi"
+            cpu: "250m"
+          limits:
+            memory: "2Gi"
+            cpu: "2000m"  # up to 2 cores burst; embedding inference is CPU-intensive
+      volumes:
+      - name: crawler-exclusion-config
+        configMap:
+          name: crawler-exclusion-config
+

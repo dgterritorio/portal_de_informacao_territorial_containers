@@ -1,0 +1,54 @@
+---
+# =============================================================================
+# Nginx Service Configuration for Remote Server (Internet Exposed)
+# =============================================================================
+#
+# DEPLOYMENT OPTIONS:
+#
+# Option 1: NodePort (Default - Simplest for bare metal/VPS)
+#   - Exposes service on server's IP at specific ports (30080, 30443)
+#   - Access: http://<SERVER_IP>:30080 and https://<SERVER_IP>:30443
+#   - Configure firewall: sudo ufw allow 30080/tcp && sudo ufw allow 30443/tcp
+#   - Use with reverse proxy (Nginx/Caddy) on host for ports 80/443
+#
+# Option 2: LoadBalancer (Requires MetalLB)
+#   - Provides external IP like cloud providers
+#   - Requires MetalLB installation: kubectl apply -f https://raw.githubusercontent.com/metallb/metallb/v0.13.12/config/manifests/metallb-native.yaml
+#   - Configure IP pool for your server's network
+#
+# Option 3: Host Network (Direct port 80/443 access)
+#   - Nginx pod uses host network namespace
+#   - Requires modifying nginx-deployment.yaml to add: hostNetwork: true
+#   - Conflicts with other services on ports 80/443
+#
+# =============================================================================
+
+---
+# NodePort Service (Default for remote server deployment)
+apiVersion: v1
+kind: Service
+metadata:
+  name: nginx
+  namespace: point
+  labels:
+    app: nginx
+  annotations:
+    # public IP here
+    external-ip: 78.46.170.165
+spec:
+  type: NodePort
+  externalTrafficPolicy: Local  # Preserves client source IP
+  ports:
+  - port: 80
+    targetPort: 80
+    nodePort: 30100  # Matches k3d port mapping: --port "80:30100@server:0"
+    protocol: TCP
+    name: http
+  - port: 443
+    targetPort: 443
+    nodePort: 30443  # Matches k3d port mapping: --port "443:30443@server:0"
+    protocol: TCP
+    name: https
+  selector:
+    app: nginx
+
